@@ -81,7 +81,7 @@ private fun KeyForgeHome(temporaryDirectory: java.io.File, storageSelector: Stor
                 status = "当前存储：${selected.displayName}"
                 refreshFiles()
             }
-            .onFailure { status = "环境初始化失败：${it.message ?: "未知错误"}" }
+            .onFailure { error -> status = "环境初始化失败：" + (error.message ?: "未知错误") }
         busy = false
     }
 
@@ -122,10 +122,9 @@ private fun KeyForgeHome(temporaryDirectory: java.io.File, storageSelector: Stor
                 }
             } else {
                 items(keystores, key = { it.name }) { item ->
-                    FeatureCard(
-                        item.name,
-                        "${item.sizeBytes?.let { "$it bytes" } ?: "Root 文件"} · ${KeystoreFormat.fromFileName(item.name)?.displayName ?: "未知格式"}"
-                    )
+                    val sizeLabel = item.sizeBytes?.let { size -> "$size bytes" } ?: "Root 文件"
+                    val formatLabel = KeystoreFormat.fromFileName(item.name)?.displayName ?: "未知格式"
+                    FeatureCard(item.name, "$sizeLabel · $formatLabel")
                 }
             }
             item {
@@ -165,7 +164,7 @@ private fun KeyForgeHome(temporaryDirectory: java.io.File, storageSelector: Stor
                     busy = false
                     result.onSuccess { inspection ->
                         status = "已创建并验证 ${inspection.format.displayName}，包含 ${inspection.entries.size} 个条目。存储：${selected.displayName}"
-                    }.onFailure { status = "创建失败：${it.message ?: "未知错误"}" }
+                    }.onFailure { error -> status = "创建失败：" + (error.message ?: "未知错误") }
                     runCatching { refreshFiles() }
                 }
             }

@@ -36,7 +36,7 @@ class RootStorageBackend(
         shell.requireSuccess("test -f '$directory/$name' && cat '$directory/$name'")
     }
 
-    override suspend fun saveKeystore(name: String, data: ByteArray) = withContext(Dispatchers.IO) {
+    override suspend fun saveKeystore(name: String, data: ByteArray): Unit = withContext(Dispatchers.IO) {
         validateKeystoreName(name)
         val temporary = "$directory/.$name.${java.util.UUID.randomUUID()}.tmp"
         val destination = "$directory/$name"
@@ -44,10 +44,12 @@ class RootStorageBackend(
             "cat > '$temporary' && chmod 600 '$temporary' && ln '$temporary' '$destination'; " +
             "result=\$?; rm -f '$temporary'; exit \$result"
         shell.requireSuccess(script, data)
+        Unit
     }
 
-    override suspend fun deleteKeystore(name: String) = withContext(Dispatchers.IO) {
+    override suspend fun deleteKeystore(name: String): Unit = withContext(Dispatchers.IO) {
         validateKeystoreName(name)
         shell.requireSuccess("test -f '$directory/$name' && rm '$directory/$name'")
+        Unit
     }
 }

@@ -32,7 +32,7 @@ class AppPrivateStorage(context: Context) : StorageBackend {
         target.readBytes()
     }
 
-    override suspend fun saveKeystore(name: String, data: ByteArray) = withContext(Dispatchers.IO) {
+    override suspend fun saveKeystore(name: String, data: ByteArray): Unit = withContext(Dispatchers.IO) {
         validateKeystoreName(name)
         val destination = File(directory, name)
         require(!destination.exists()) { "目标文件已存在，不会覆盖" }
@@ -50,6 +50,7 @@ class AppPrivateStorage(context: Context) : StorageBackend {
         } finally {
             if (temporary.exists()) temporary.delete()
         }
+        Unit
     }
 
     override suspend fun deleteKeystore(name: String) = withContext(Dispatchers.IO) {

@@ -38,8 +38,8 @@ class KeystoreManager {
             temporary.readBytes() to inspection
         } finally {
             if (temporary.exists()) temporary.delete()
-            request.keystorePassword.fill('\u0000')
-            request.keyPassword.fill('\u0000')
+            request.keystorePassword.fill(0.toChar())
+            request.keyPassword.fill(0.toChar())
         }
     }
 
@@ -101,8 +101,8 @@ class KeystoreManager {
 
             inspect(destination, request.keystorePassword, request.format).getOrThrow()
         }.also {
-            request.keystorePassword.fill('\u0000')
-            request.keyPassword.fill('\u0000')
+            request.keystorePassword.fill(0.toChar())
+            request.keyPassword.fill(0.toChar())
         }
 
     fun inspect(
@@ -159,8 +159,8 @@ class KeystoreManager {
             .joinToString(":") { "%02X".format(Locale.ROOT, it) }
 
     private fun escapeDn(value: String): String =
-        value.replace("\\\\", "\\\\\\\\").replace(",", "\\\\,")
-            .replace("+", "\\\\+").replace("\\"", "\\\\\\"")
+        value.replace("\\", "\\\\").replace(",", "\\,")
+            .replace("+", "\\+").replace("\"", "\\\"")
 
     private fun <T> java.util.Enumeration<T>.toList(): List<T> =
         buildList { while (hasMoreElements()) add(nextElement()) }
