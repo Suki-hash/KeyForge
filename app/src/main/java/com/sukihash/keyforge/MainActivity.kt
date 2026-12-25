@@ -1,5 +1,6 @@
 package com.sukihash.keyforge
 
+import android.content.Context
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -41,6 +42,7 @@ import com.sukihash.keyforge.crypto.KeystoreManager
 import com.sukihash.keyforge.storage.StorageBackend
 import com.sukihash.keyforge.storage.StorageBackendSelector
 import com.sukihash.keyforge.storage.StorageItem
+import com.sukihash.keyforge.termux.TermuxCommandClient
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -50,21 +52,30 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         setContent {
             MaterialTheme {
-                KeyForgeHome(cacheDir, StorageBackendSelector(this))
+                KeyForgeHome(cacheDir, StorageBackendSelector(this), this)
             }
         }
     }
 }
 
 @Composable
-private fun KeyForgeHome(temporaryDirectory: java.io.File, storageSelector: StorageBackendSelector) {
+private fun KeyForgeHome(
+    temporaryDirectory: java.io.File,
+    storageSelector: StorageBackendSelector,
+    context: Context
+) {
     val scope = rememberCoroutineScope()
     val manager = remember { KeystoreManager() }
+    val termuxClient = remember(context) { TermuxCommandClient(context.applicationContext) }
     val keystores = remember { mutableStateListOf<StorageItem>() }
     var backend by remember { mutableStateOf<StorageBackend?>(null) }
     var showCreateDialog by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("正在检查 Root 和存储环境…") }
     var busy by remember { mutableStateOf(false) }
+    var termuxBusy by remember { mutableStateOf(false) }
+    var termuxStatus by remember {
+        mutableStateOf(if (termuxClient.isInstalled()) "已检测到 Termux，尚未检查 keytool" else "未检测到 Termux")
+    }
 
     suspend fun refreshFiles() {
         val selected = backend ?: return
@@ -95,7 +106,7 @@ private fun KeyForgeHome(temporaryDirectory: java.io.File, storageSelector: Stor
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text("KeyForge", style = MaterialTheme.typography.headlineLarge)
                     Text("Android 密钥库管理器", style = MaterialTheme.typography.titleMedium)
-                    Text("v0.3.0 · Root 优先存储", style = MaterialTheme.typography.bodySmall,
+                    Text("v0.4.0 · Root 优先 · Termux 可选引擎", style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
@@ -110,6 +121,26 @@ private fun KeyForgeHome(temporaryDirectory: java.io.File, storageSelector: Stor
                         enabled = !busy && backend != null
                     ) { Text("刷新") }
                 }
+            }
+            item {
+                OutlinedButton(
+                    modifier = Modifier.fillMaxWidth(),
+                    onClick = {
+                        termuxBusy = true
+                        termuxStatus = "正在通过 Termux 检测 keytool…"
+                        scope.launch {
+                            runCatching { withContext(Dispatchers.IO) { termuxClient.probeKeytool() } }
+                                .onSuccess { output -> termuxStatus = "Termux keytool 可用：$output" }
+                                .onFailure { error -> termuxStatus = "Termux 检测失败：${error.message ?: "未知错误"}" }
+                            termuxBusy = false
+                        }
+                    },
+                    enabled = !termuxBusy && termuxClient.isInstalled()
+                ) { Text(if (termuxBusy) "检测中…" else "检测 Termux keytool") }
+            }
+            item {
+                Text(termuxStatus, style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             item {
                 Text(status, style = MaterialTheme.typography.bodyMedium,
