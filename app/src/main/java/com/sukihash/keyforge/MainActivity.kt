@@ -248,7 +248,8 @@ private fun PermissionSettingsPage(activity: ComponentActivity, modifier: Modifi
     var notificationGranted by remember { mutableStateOf(isNotificationGranted(context)) }
     var rootStatus by remember { mutableStateOf("正在检测…") }
     var termuxProbeStatus by remember { mutableStateOf("尚未检测 keytool") }
-    var termuxAvailable by remember { mutableStateOf(false) }\n    var rootAvailable by remember { mutableStateOf(false) }
+    var termuxAvailable by remember { mutableStateOf(false) }
+    var rootAvailable by remember { mutableStateOf(false) }
     var checkingRoot by remember { mutableStateOf(false) }
     var checkingTermux by remember { mutableStateOf(false) }
 
@@ -258,16 +259,16 @@ private fun PermissionSettingsPage(activity: ComponentActivity, modifier: Modifi
 
     suspend fun checkRoot() {
         checkingRoot = true
-        rootStatus = withContext(Dispatchers.IO) {
+        val result = withContext(Dispatchers.IO) {
             runCatching {
-                val result = RootShell(timeoutSeconds = 8).run("id -u")
-                if (result.exitCode == 0 && result.stdout.toString(Charsets.UTF_8).trim() == "0") {
-                    "已获得 Root（UID 0）"
-                } else {
-                    "未获得 Root 授权"
-                }
-            }.getOrElse { "Root 不可用：${it.message ?: "请求失败或被拒绝"}" }
+                val shellResult = RootShell(timeoutSeconds = 8).run("id -u")
+                val granted = shellResult.exitCode == 0 &&
+                    shellResult.stdout.toString(Charsets.UTF_8).trim() == "0"
+                granted to if (granted) "已获得 Root（UID 0）" else "未获得 Root 授权"
+            }.getOrElse { false to ("Root 不可用：" + (it.message ?: "请求失败或被拒绝")) }
         }
+        rootAvailable = result.first
+        rootStatus = result.second
         checkingRoot = false
     }
 
