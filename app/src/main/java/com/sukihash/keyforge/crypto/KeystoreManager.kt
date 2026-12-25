@@ -6,6 +6,7 @@ import java.io.FileOutputStream
 import java.math.BigInteger
 import java.nio.file.Files
 import java.security.KeyPairGenerator
+import java.security.PrivateKey
 import java.security.KeyStore
 import java.security.MessageDigest
 import java.security.Security
@@ -100,6 +101,16 @@ class KeystoreManager {
             } finally {
                 if (temporary.exists()) temporary.delete()
             }
+
+            val reopened = KeyStore.getInstance(request.format.name, provider)
+            FileInputStream(destination).use { input ->
+                reopened.load(input, request.keystorePassword)
+            }
+            val restoredPrivateKey = reopened.getKey(request.alias, request.keyPassword)
+            check(restoredPrivateKey is PrivateKey) { "Generated private key could not be read back" }
+            val restoredCertificate = reopened.getCertificate(request.alias) as? X509Certificate
+                ?: error("Generated certificate could not be read back")
+            restoredCertificate.verify(keyPair.public)
 
             inspect(destination, request.keystorePassword, request.format).getOrThrow()
         }.also {
