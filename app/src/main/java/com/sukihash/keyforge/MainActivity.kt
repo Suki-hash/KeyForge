@@ -26,7 +26,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.Material3
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -214,13 +213,21 @@ private fun KeyForgeHome(
                                 keySize = keySize,
                                 commonName = commonName
                             )
-                            val generated = manager.generateBytes(temporaryDirectory, request).getOrThrow()
-                            val data = generated.first
-                            val inspection = generated.second
+                            val data: ByteArray
+                            val detail: String
+                            if (format == KeystoreFormat.JKS && !manager.supportsFormat(KeystoreFormat.JKS)) {
+                                data = TermuxCommandClient(context.applicationContext).generateJks(request)
+                                detail = "已由 Termux keytool 生成并验证 JKS"
+                            } else {
+                                val generated = manager.generateBytes(temporaryDirectory, request).getOrThrow()
+                                data = generated.first
+                                val inspection = generated.second
+                                detail = "已创建并验证 ${inspection.format.displayName}，包含 ${inspection.entries.size} 个条目"
+                            }
                             val safeBaseName = alias.replace(Regex("[^A-Za-z0-9._-]"), "_")
                                 .trim('.', '_').ifBlank { "keystore" }
                             selected.saveKeystore(safeBaseName + "." + format.fileExtension, data)
-                            "已创建并验证 ${inspection.format.displayName}，包含 ${inspection.entries.size} 个条目。存储：${selected.displayName}"
+                            detail + "。存储：" + selected.displayName
                         }
                     }
                     busy = false
