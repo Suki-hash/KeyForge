@@ -325,10 +325,12 @@ private fun PermissionSettingsPage(activity: ComponentActivity, modifier: Modifi
             item {
                 PermissionCard(
                     "Shizuku",
-                    "尚未接入 Shizuku API。后续会区分服务连接、普通 Shell 权限和 Root 权限。",
-                    "打开 Shizuku",
-                    false
-                ) { openPackageOrDetails(context, "moe.shizuku.privileged.api") }
+                    if (rootAvailable) "当前无需：Root 已可用，Shizuku 作为无 Root 设备的备用执行方式。"
+                    else "尚未接入 Shizuku API。后续会区分服务连接、普通 Shell 权限和 Root 权限。",
+                    if (rootAvailable) "当前无需" else "打开 Shizuku",
+                    rootAvailable,
+                    neutral = rootAvailable
+                ) { if (!rootAvailable) openPackageOrDetails(context, "moe.shizuku.privileged.api") }
             }
             item {
                 PermissionCard(
@@ -374,6 +376,7 @@ private fun PermissionCard(
     description: String,
     actionLabel: String,
     granted: Boolean,
+    neutral: Boolean = false,
     onAction: () -> Unit
 ) {
     Card(modifier = Modifier.fillMaxWidth()) {
@@ -383,13 +386,17 @@ private fun PermissionCard(
         ) {
             Row(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
                 Text(title, style = MaterialTheme.typography.titleMedium)
-                Text(if (granted) "已满足" else "需处理",
-                    color = if (granted) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
+                Text(if (neutral) "当前无需" else if (granted) "已满足" else "需处理",
+                    color = when {
+                        neutral -> MaterialTheme.colorScheme.onSurfaceVariant
+                        granted -> MaterialTheme.colorScheme.primary
+                        else -> MaterialTheme.colorScheme.error
+                    },
                     style = MaterialTheme.typography.labelMedium)
             }
             Text(description, style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
-            OutlinedButton(onClick = onAction, enabled = actionLabel != "检测中…") {
+            OutlinedButton(onClick = onAction, enabled = actionLabel != "检测中…" && actionLabel != "当前无需") {
                 Text(actionLabel)
             }
         }
