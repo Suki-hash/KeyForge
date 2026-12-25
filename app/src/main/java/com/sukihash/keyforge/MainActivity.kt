@@ -247,7 +247,8 @@ private fun PermissionSettingsPage(activity: ComponentActivity, modifier: Modifi
     val termux = remember { RootTermuxKeytool() }
     var notificationGranted by remember { mutableStateOf(isNotificationGranted(context)) }
     var rootStatus by remember { mutableStateOf("正在检测…") }
-    var termuxProbeStatus by remember { mutableStateOf("尚未检测 keytool") }\n    var rootAvailable by remember { mutableStateOf(false) }
+    var termuxProbeStatus by remember { mutableStateOf("尚未检测 keytool") }
+    var termuxAvailable by remember { mutableStateOf(false) }\n    var rootAvailable by remember { mutableStateOf(false) }
     var checkingRoot by remember { mutableStateOf(false) }
     var checkingTermux by remember { mutableStateOf(false) }
 
@@ -273,6 +274,7 @@ private fun PermissionSettingsPage(activity: ComponentActivity, modifier: Modifi
     LaunchedEffect(Unit) {
         notificationGranted = isNotificationGranted(context)
         checkRoot()
+        termuxAvailable = withContext(Dispatchers.IO) { termux.isAvailable() }
     }
 
     Surface(modifier = modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
@@ -331,12 +333,12 @@ private fun PermissionSettingsPage(activity: ComponentActivity, modifier: Modifi
                 PermissionCard(
                     "Termux",
                     when {
-                        !termux.isAvailable() -> "未检测到 Termux keytool，或 Root 无法访问其安装目录。"
+                        !termuxAvailable -> "未检测到 Termux keytool，或 Root 无法访问其安装目录。"
                         rootAvailable -> "已检测到 Termux 安装目录。由 Root 直接调用 keytool，不需要 RUN_COMMAND 权限。"
                         else -> "检测到 Termux，但当前没有 Root。Termux 直连执行暂不可用，后续可接入 Shizuku。"
                     },
                     if (checkingTermux) "检测中…" else "Root 检测 keytool",
-                    termux.isAvailable() && rootAvailable
+                    termuxAvailable && rootAvailable
                 ) {
                     if (!rootAvailable) {
                         termuxProbeStatus = "需要 Root 才能通过此执行后端调用 Termux。"
