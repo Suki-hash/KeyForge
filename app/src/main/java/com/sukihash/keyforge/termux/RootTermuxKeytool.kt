@@ -6,28 +6,45 @@ import com.sukihash.keyforge.storage.RootShell
 import java.io.IOException
 
 /**
- * Runs Termux's installed keytool through the already-authorized Root shell.
- * This path does not use Termux RUN_COMMAND or request an Android permission.
+ * Uses Root to invoke the keytool installed in Termux.
+ * Temporary keystore data is staged in /data/local/tmp, not Termux's optional tmp directory.
  */
 class RootTermuxKeytool(
     private val shell: RootShell = RootShell(timeoutSeconds = 90),
     private val prefix: String = "/data/data/com.termux/files/usr",
-    private val home: String = "/data/data/com.termux/files/home"
+    private val home: String = "/data/data/com.termux/files/home",
+    private val stagingDirectory: String = "/data/local/tmp/keyforge"
 ) {
     fun isAvailable(): Boolean = runCatching {
-        shell.requireSuccess("test -x '$prefix/bin/keytool' && test -d '$home'")
+        shell.requireSuccess(
+            "test -d '$home' && " +
+                "(test -x '$prefix/bin/keytool' || " +
+                "test -x '/data/user/0/com.termux/files/usr/bin/keytool')"
+        )
         true
     }.getOrDefault(false)
 
     fun probe(): String {
         val script = environment() + """
-            "${'$'}PREFIX/bin/keytool" -help 2>&1 | head -n 4
+            set -eu
+            if [ -x "${'$'}PREFIX/bin/keytool" ]; then
+                KEYTOOL="${'$'}PREFIX/bin/keytool"
+            elif [ -x "/data/user/0/com.termux/files/usr/bin/keytool" ]; then
+                KEYTOOL="/data/user/0/com.termux/files/usr/bin/keytool"
+            else
+                echo "未找到可执行的 keytool。检查："
+                ls -ld /data/data/com.termux /data/data/com.termux/files "${'$'}PREFIX" "${'$'}PREFIX/bin" 2>&1 || true
+                ls -l "${'$'}PREFIX/bin/keytool" 2>&1 || true
+                exit 127
+            fi
+            "${'$'}KEYTOOL" -help 2>&1 | head -n 6
         """.trimIndent()
         val result = shell.run(script)
         val output = (result.stdout.toString(Charsets.UTF_8) + "\n" + result.stderr).trim()
-        check(output.contains("keytool", ignoreCase = true) ||
-            output.contains("Key and Certificate Management Tool", ignoreCase = true)) {
-            "Termux keytool 未能正常启动：${output.ifBlank { "无输出" }}"
+        check(result.exitCode == 0 &&
+            (output.contains("keytool", ignoreCase = true) ||
+                output.contains("Key and Certificate Management Tool", ignoreCase = true))) {
+            "Termux keytool 检测失败（退出码 ${result.exitCode}）：${output.ifBlank { "无输出" }}"
         }
         return output.lineSequence().firstOrNull { it.isNotBlank() } ?: "keytool 可用"
     }
@@ -50,14 +67,23 @@ class RootTermuxKeytool(
         val dn = "CN=${escapeDn(request.commonName)},O=${escapeDn(request.organization)}"
         val script = environment() + """
             set -eu
+            umask 077
             IFS= read -r storepass
             IFS= read -r keypass
             export KEYFORGE_STOREPASS="${'$'}storepass"
             export KEYFORGE_KEYPASS="${'$'}keypass"
-            tmp="$(mktemp "${'$'}TMPDIR/keyforge.XXXXXX")"
+            if [ -x "${'$'}PREFIX/bin/keytool" ]; then
+                KEYTOOL="${'$'}PREFIX/bin/keytool"
+            elif [ -x "/data/user/0/com.termux/files/usr/bin/keytool" ]; then
+                KEYTOOL="/data/user/0/com.termux/files/usr/bin/keytool"
+            else
+                echo "未找到可执行的 Termux keytool" >&2
+                exit 127
+            fi
+            tmp="$(mktemp "${'$'}KEYFORGE_TMPDIR/keyforge.XXXXXX")"
             trap 'rm -f "${'$'}tmp"' EXIT
-            "${'$'}PREFIX/bin/keytool" -genkeypair -alias "${'$'}1" -keyalg RSA -keysize "${'$'}2" -validity "${'$'}3" -dname "${'$'}4" -storetype JKS -keystore "${'$'}tmp" -storepass:env KEYFORGE_STOREPASS -keypass:env KEYFORGE_KEYPASS >/dev/null 2>&1
-            "${'$'}PREFIX/bin/keytool" -list -keystore "${'$'}tmp" -storetype JKS -storepass:env KEYFORGE_STOREPASS -alias "${'$'}1" >/dev/null 2>&1
+            "${'$'}KEYTOOL" -genkeypair -alias "${'$'}1" -keyalg RSA -keysize "${'$'}2" -validity "${'$'}3" -dname "${'$'}4" -storetype JKS -keystore "${'$'}tmp" -storepass:env KEYFORGE_STOREPASS -keypass:env KEYFORGE_KEYPASS >/dev/null 2>&1
+            "${'$'}KEYTOOL" -list -keystore "${'$'}tmp" -storetype JKS -storepass:env KEYFORGE_STOREPASS -alias "${'$'}1" >/dev/null 2>&1
             base64 "${'$'}tmp" | tr -d '\n'
         """.trimIndent()
         val command = "sh -c ${quote(script)} keyforge ${quote(request.alias)} " +
@@ -68,7 +94,10 @@ class RootTermuxKeytool(
         return try {
             val result = shell.run(command, stdin)
             check(result.exitCode == 0) {
-                result.stderr.ifBlank { "Root 调用 Termux keytool 失败（${result.exitCode}）" }
+                result.stderr.ifBlank {
+                    result.stdout.toString(Charsets.UTF_8).take(1000)
+                        .ifBlank { "Root 调用 Termux keytool 失败（${result.exitCode}）" }
+                }
             }
             val encoded = result.stdout.toString(Charsets.US_ASCII).filterNot(Char::isWhitespace)
             require(encoded.isNotEmpty() && encoded.length <= 96 * 1024) {
@@ -90,12 +119,12 @@ class RootTermuxKeytool(
     private fun environment(): String = """
         PREFIX='$prefix'
         HOME='$home'
-        export PREFIX HOME
-        export TMPDIR="${'$'}PREFIX/tmp"
+        KEYFORGE_TMPDIR='$stagingDirectory'
+        export PREFIX HOME KEYFORGE_TMPDIR
         export PATH="${'$'}PREFIX/bin:/system/bin:/system/xbin"
         export LD_LIBRARY_PATH="${'$'}PREFIX/lib"
-        test -x "${'$'}PREFIX/bin/keytool"
-        test -d "${'$'}TMPDIR"
+        mkdir -p "${'$'}KEYFORGE_TMPDIR"
+        chmod 700 "${'$'}KEYFORGE_TMPDIR"
     """.trimIndent() + "\n"
 
     private fun escapeDn(value: String): String =
