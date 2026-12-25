@@ -37,7 +37,6 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.sukihash.keyforge.crypto.GenerateKeystoreRequest
 import com.sukihash.keyforge.crypto.KeystoreFormat
-import com.sukihash.keyforge.crypto.KeystoreInspection
 import com.sukihash.keyforge.crypto.KeystoreManager
 import com.sukihash.keyforge.storage.StorageBackend
 import com.sukihash.keyforge.storage.StorageBackendSelector
@@ -176,7 +175,7 @@ private fun KeyForgeHome(
                 busy = true
                 showCreateDialog = false
                 scope.launch {
-                    val result: Result<KeystoreInspection> = withContext(Dispatchers.IO) {
+                    val result: Result<String> = withContext(Dispatchers.IO) {
                         runCatching {
                             val request = GenerateKeystoreRequest(
                                 alias = alias,
@@ -185,17 +184,27 @@ private fun KeyForgeHome(
                                 keySize = keySize,
                                 commonName = commonName
                             )
-                            val (data, inspection) = manager.generateBytes(temporaryDirectory, request).getOrThrow()
+                            val data: ByteArray
+                            val detail: String
+                            if (format == KeystoreFormat.JKS && !manager.supportsFormat(KeystoreFormat.JKS)) {
+                                data = termuxClient.generateJks(request)
+                                detail = "已由 Termux keytool 生成并通过 keytool -list 验证 JKS"
+                            } else {
+                                val generated = manager.generateBytes(temporaryDirectory, request).getOrThrow()
+                                data = generated.first
+                                val inspection = generated.second
+                                detail = "已创建并验证 " + inspection.format.displayName +
+                                    "，包含 " + inspection.entries.size + " 个条目"
+                            }
                             val safeBaseName = alias.replace(Regex("[^A-Za-z0-9._-]"), "_")
                                 .trim('.', '_').ifBlank { "keystore" }
-                            selected.saveKeystore("$safeBaseName.${format.fileExtension}", data)
-                            inspection
+                            selected.saveKeystore(safeBaseName + "." + format.fileExtension, data)
+                            detail + "。存储：" + selected.displayName
                         }
                     }
                     busy = false
-                    result.onSuccess { inspection ->
-                        status = "已创建并验证 ${inspection.format.displayName}，包含 ${inspection.entries.size} 个条目。存储：${selected.displayName}"
-                    }.onFailure { error -> status = "创建失败：" + (error.message ?: "未知错误") }
+                    result.onSuccess { message -> status = message }
+                        .onFailure { error -> status = "创建失败：" + (error.message ?: "未知错误") }
                     runCatching { refreshFiles() }
                 }
             }

@@ -132,6 +132,9 @@ class KeystoreManager {
         KeystoreInspection(resolvedFormat, entries)
     }
 
+    fun supportsFormat(format: KeystoreFormat): Boolean =
+        runCatching { providerFor(format) }.isSuccess
+
     private fun providerFor(format: KeystoreFormat): java.security.Provider? =
         when (format) {
             KeystoreFormat.PKCS12 -> Security.getProvider(BC_PROVIDER) ?: error("Bouncy Castle provider 不可用")

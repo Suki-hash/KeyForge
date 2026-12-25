@@ -1,6 +1,6 @@
 # Termux integration setup
 
-KeyForge can optionally ask Termux to run its own `keytool` executable. This is done through Termux's documented `RUN_COMMAND` service, not by reading Termux's private application directory.
+KeyForge can optionally use Termux's own `keytool` executable. It communicates through Termux's documented `RUN_COMMAND` service; it does not read Termux's private application directory directly.
 
 ## Requirements
 
@@ -17,10 +17,17 @@ KeyForge can optionally ask Termux to run its own `keytool` executable. This is 
 
 The integration requires a Termux version that supports returning command results through `RUN_COMMAND` (Termux 0.109 or later).
 
+## What KeyForge uses Termux for
+
+- A capability probe using the fixed `keytool -help` command.
+- JKS generation only when the Android runtime does not provide a JKS KeyStore provider.
+
+For JKS generation, KeyForge runs a fixed Bash script with validated positional parameters. Passwords are passed through stdin, not command-line arguments. The script creates a temporary JKS inside Termux's private temporary directory, validates it with `keytool -list`, emits the file as Base64, and removes the temporary file on exit. KeyForge then stores the returned bytes through its selected storage backend.
+
+The app does not provide a free-form shell command field and does not read Termux's private home directory.
+
 ## Security note
 
-The `allow-external-apps` setting allows permitted third-party apps to request command execution in Termux's context. Only enable it for apps you trust. KeyForge currently uses a fixed command path and fixed `-help` argument for a capability check. It does not provide a free-form shell command field.
-
-This probe does not access Termux's private files or create a keystore. A later milestone can add a carefully constrained keytool workflow and an explicit SAF/shared-folder handoff.
+The `allow-external-apps` setting allows permitted third-party apps to request command execution in Termux's context. Only enable it for apps you trust. Review the permissions granted to KeyForge. If Termux is not configured or the command permission is unavailable, the Termux fallback will fail clearly rather than silently using another privilege path.
 
 Official documentation: https://github.com/termux/termux-app/wiki/RUN_COMMAND-Intent
