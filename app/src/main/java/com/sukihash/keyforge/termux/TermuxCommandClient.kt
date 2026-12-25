@@ -105,7 +105,7 @@ class TermuxCommandClient(private val context: Context) {
      * Passwords are passed through stdin, never as command-line arguments.
      */
     suspend fun generateJks(request: GenerateKeystoreRequest): ByteArray {
-        try {
+        return try {
             require(request.format == KeystoreFormat.JKS) { "Termux 引擎仅用于 JKS" }
             require(request.alias.isNotBlank() && request.alias.length <= 128) { "密钥别名无效" }
             require(request.alias.none { it.isISOControl() }) { "密钥别名包含控制字符" }
@@ -197,7 +197,7 @@ class TermuxCommandClient(private val context: Context) {
             PendingIntent.FLAG_ONE_SHOT or mutableFlag
         )
 
-        try {
+        return try {
             val command = Intent().apply {
                 setClassName(TERMUX_PACKAGE, TERMUX_RUN_COMMAND_SERVICE)
                 action = TERMUX_RUN_COMMAND_ACTION
