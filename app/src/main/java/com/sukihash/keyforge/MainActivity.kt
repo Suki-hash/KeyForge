@@ -78,10 +78,10 @@ private fun KeyForgeHome(temporaryDirectory: java.io.File, storageSelector: Stor
         runCatching { withContext(Dispatchers.IO) { storageSelector.select() } }
             .onSuccess { selected ->
                 backend = selected
-                status = "当前存储：\${selected.displayName}"
+                status = "当前存储：${selected.displayName}"
                 refreshFiles()
             }
-            .onFailure { status = "环境初始化失败：\${it.message ?: "未知错误"}" }
+            .onFailure { status = "环境初始化失败：${it.message ?: "未知错误"}" }
         busy = false
     }
 
@@ -106,7 +106,7 @@ private fun KeyForgeHome(temporaryDirectory: java.io.File, storageSelector: Stor
                     }
                     OutlinedButton(
                         onClick = { scope.launch { runCatching { refreshFiles() }
-                            .onFailure { status = "刷新失败：\${it.message}" } } },
+                            .onFailure { status = "刷新失败：${it.message}" } } },
                         enabled = !busy && backend != null
                     ) { Text("刷新") }
                 }
@@ -115,7 +115,7 @@ private fun KeyForgeHome(temporaryDirectory: java.io.File, storageSelector: Stor
                 Text(status, style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            item { Text("本机密钥库（\${keystores.size}）", style = MaterialTheme.typography.titleLarge) }
+            item { Text("本机密钥库（${keystores.size}）", style = MaterialTheme.typography.titleLarge) }
             if (keystores.isEmpty()) {
                 item {
                     FeatureCard("还没有密钥库", "生成 RSA 密钥后，会在这里显示 JKS 或 PKCS12 文件。")
@@ -124,7 +124,7 @@ private fun KeyForgeHome(temporaryDirectory: java.io.File, storageSelector: Stor
                 items(keystores, key = { it.name }) { item ->
                     FeatureCard(
                         item.name,
-                        "\${item.sizeBytes?.let { "$it bytes" } ?: "Root 文件"} · \${KeystoreFormat.fromFileName(item.name)?.displayName ?: "未知格式"}"
+                        "${item.sizeBytes?.let { "$it bytes" } ?: "Root 文件"} · ${KeystoreFormat.fromFileName(item.name)?.displayName ?: "未知格式"}"
                     )
                 }
             }
@@ -158,14 +158,14 @@ private fun KeyForgeHome(temporaryDirectory: java.io.File, storageSelector: Stor
                             val (data, inspection) = manager.generateBytes(temporaryDirectory, request).getOrThrow()
                             val safeBaseName = alias.replace(Regex("[^A-Za-z0-9._-]"), "_")
                                 .trim('.', '_').ifBlank { "keystore" }
-                            selected.saveKeystore("$safeBaseName.\${format.fileExtension}", data)
+                            selected.saveKeystore("$safeBaseName.${format.fileExtension}", data)
                             inspection
                         }
                     }
                     busy = false
                     result.onSuccess { inspection ->
-                        status = "已创建并验证 \${inspection.format.displayName}，包含 \${inspection.entries.size} 个条目。存储：\${selected.displayName}"
-                    }.onFailure { status = "创建失败：\${it.message ?: "未知错误"}" }
+                        status = "已创建并验证 ${inspection.format.displayName}，包含 ${inspection.entries.size} 个条目。存储：${selected.displayName}"
+                    }.onFailure { status = "创建失败：${it.message ?: "未知错误"}" }
                     runCatching { refreshFiles() }
                 }
             }
@@ -199,7 +199,7 @@ private fun CreateKeystoreDialog(
                     label = { Text("密钥库密码（至少 6 位）") },
                     visualTransformation = PasswordVisualTransformation(), singleLine = true)
                 Column {
-                    Text("格式：\${format.displayName}")
+                    Text("格式：${format.displayName}")
                     TextButton(onClick = { formatMenu = true }) { Text("选择格式") }
                     DropdownMenu(expanded = formatMenu, onDismissRequest = { formatMenu = false }) {
                         KeystoreFormat.entries.forEach { option ->

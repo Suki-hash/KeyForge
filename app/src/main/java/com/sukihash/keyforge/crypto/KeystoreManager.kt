@@ -32,14 +32,14 @@ class KeystoreManager {
         request: GenerateKeystoreRequest
     ): Result<Pair<ByteArray, KeystoreInspection>> = runCatching {
         check(temporaryDirectory.exists() || temporaryDirectory.mkdirs()) { "无法创建临时目录" }
-        val temporary = File(temporaryDirectory, "keyforge-\${UUID.randomUUID()}.\${request.format.fileExtension}")
+        val temporary = File(temporaryDirectory, "keyforge-${UUID.randomUUID()}.${request.format.fileExtension}")
         try {
             val inspection = generate(temporary, request).getOrThrow()
             temporary.readBytes() to inspection
         } finally {
             if (temporary.exists()) temporary.delete()
-            request.keystorePassword.fill('\\u0000')
-            request.keyPassword.fill('\\u0000')
+            request.keystorePassword.fill('\u0000')
+            request.keyPassword.fill('\u0000')
         }
     }
 
@@ -54,7 +54,7 @@ class KeystoreManager {
             val now = System.currentTimeMillis()
             val notBefore = Date(now - 60_000)
             val notAfter = Date(now + request.validityDays * 86_400_000L)
-            val subject = X500Name("CN=\${escapeDn(request.commonName)},O=\${escapeDn(request.organization)}")
+            val subject = X500Name("CN=${escapeDn(request.commonName)},O=${escapeDn(request.organization)}")
             val serial = BigInteger(160, java.security.SecureRandom()).abs().max(BigInteger.ONE)
             val signer = JcaContentSignerBuilder("SHA256withRSA").setProvider(BC_PROVIDER).build(keyPair.private)
             val certificate = JcaX509CertificateConverter().setProvider(BC_PROVIDER).getCertificate(
@@ -75,7 +75,7 @@ class KeystoreManager {
 
             val temporary = File(
                 destination.parentFile ?: destination.absoluteFile.parentFile,
-                ".\${destination.name}.\${UUID.randomUUID()}.tmp"
+                ".${destination.name}.${UUID.randomUUID()}.tmp"
             )
             try {
                 FileOutputStream(temporary).use { output ->
@@ -101,8 +101,8 @@ class KeystoreManager {
 
             inspect(destination, request.keystorePassword, request.format).getOrThrow()
         }.also {
-            request.keystorePassword.fill('\\u0000')
-            request.keyPassword.fill('\\u0000')
+            request.keystorePassword.fill('\u0000')
+            request.keyPassword.fill('\u0000')
         }
 
     fun inspect(
@@ -149,7 +149,7 @@ class KeystoreManager {
         require(request.validityDays in 1..36_500) { "证书有效期必须在 1 到 36500 天之间" }
         require(request.commonName.isNotBlank() && request.organization.isNotBlank()) { "证书主体信息不能为空" }
         require(!destination.exists()) { "目标文件已存在" }
-        require(destination.name.endsWith(".\${request.format.fileExtension}", ignoreCase = true)) {
+        require(destination.name.endsWith(".${request.format.fileExtension}", ignoreCase = true)) {
             "文件扩展名与所选格式不匹配"
         }
     }
