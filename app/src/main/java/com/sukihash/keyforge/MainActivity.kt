@@ -36,8 +36,11 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.sukihash.keyforge.crypto.GenerateKeystoreRequest
 import com.sukihash.keyforge.crypto.KeystoreFormat
+import com.sukihash.keyforge.crypto.KeystoreInspection
 import com.sukihash.keyforge.crypto.KeystoreManager
-import java.io.File
+import com.sukihash.keyforge.storage.StorageBackend
+import com.sukihash.keyforge.storage.StorageBackendSelector
+import com.sukihash.keyforge.storage.StorageItem
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -47,38 +50,39 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         setContent {
             MaterialTheme {
-                KeyForgeHome(
-                    keystoreDirectory = File(filesDir, "keystores")
-                )
+                KeyForgeHome(cacheDir, StorageBackendSelector(this))
             }
         }
     }
 }
 
 @Composable
-private fun KeyForgeHome(keystoreDirectory: File) {
+private fun KeyForgeHome(temporaryDirectory: java.io.File, storageSelector: StorageBackendSelector) {
     val scope = rememberCoroutineScope()
     val manager = remember { KeystoreManager() }
-    val keystores = remember { mutableStateListOf<File>() }
+    val keystores = remember { mutableStateListOf<StorageItem>() }
+    var backend by remember { mutableStateOf<StorageBackend?>(null) }
     var showCreateDialog by remember { mutableStateOf(false) }
-    var status by remember { mutableStateOf("密钥文件保存在应用私有目录中。") }
+    var status by remember { mutableStateOf("正在检查 Root 和存储环境…") }
     var busy by remember { mutableStateOf(false) }
 
-    fun refreshFiles() {
+    suspend fun refreshFiles() {
+        val selected = backend ?: return
+        val files = withContext(Dispatchers.IO) { selected.listKeystores() }
         keystores.clear()
-        keystores.addAll(
-            keystoreDirectory.listFiles()
-                ?.filter { it.isFile && KeystoreFormat.fromFileName(it.name) != null }
-                ?.sortedBy { it.name.lowercase() }
-                .orEmpty()
-        )
+        keystores.addAll(files)
     }
 
-    LaunchedEffect(keystoreDirectory) {
-        withContext(Dispatchers.IO) {
-            if (!keystoreDirectory.exists()) keystoreDirectory.mkdirs()
-        }
-        refreshFiles()
+    LaunchedEffect(Unit) {
+        busy = true
+        runCatching { withContext(Dispatchers.IO) { storageSelector.select() } }
+            .onSuccess { selected ->
+                backend = selected
+                status = "当前存储：\${selected.displayName}"
+                refreshFiles()
+            }
+            .onFailure { status = "环境初始化失败：\${it.message ?: "未知错误"}" }
+        busy = false
     }
 
     Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
@@ -91,45 +95,42 @@ private fun KeyForgeHome(keystoreDirectory: File) {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text("KeyForge", style = MaterialTheme.typography.headlineLarge)
                     Text("Android 密钥库管理器", style = MaterialTheme.typography.titleMedium)
-                    Text("v0.2.0 · 密钥生成与验证核心", style = MaterialTheme.typography.bodySmall,
+                    Text("v0.3.0 · Root 优先存储", style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
             item {
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Button(onClick = { showCreateDialog = true }, enabled = !busy) {
+                    Button(onClick = { showCreateDialog = true }, enabled = !busy && backend != null) {
                         Text("生成密钥库")
                     }
-                    OutlinedButton(onClick = { refreshFiles() }, enabled = !busy) {
-                        Text("刷新")
-                    }
+                    OutlinedButton(
+                        onClick = { scope.launch { runCatching { refreshFiles() }
+                            .onFailure { status = "刷新失败：\${it.message}" } } },
+                        enabled = !busy && backend != null
+                    ) { Text("刷新") }
                 }
             }
             item {
                 Text(status, style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            item {
-                Text("本机密钥库（${keystores.size}）", style = MaterialTheme.typography.titleLarge)
-            }
+            item { Text("本机密钥库（\${keystores.size}）", style = MaterialTheme.typography.titleLarge) }
             if (keystores.isEmpty()) {
                 item {
-                    FeatureCard(
-                        title = "还没有密钥库",
-                        description = "生成 RSA 密钥后，会在这里显示 JKS 或 PKCS12 文件。"
-                    )
+                    FeatureCard("还没有密钥库", "生成 RSA 密钥后，会在这里显示 JKS 或 PKCS12 文件。")
                 }
             } else {
-                items(keystores, key = { it.name }) { file ->
+                items(keystores, key = { it.name }) { item ->
                     FeatureCard(
-                        title = file.name,
-                        description = "${file.length()} bytes · ${KeystoreFormat.fromFileName(file.name)?.displayName ?: "未知格式"}"
+                        item.name,
+                        "\${item.sizeBytes?.let { "$it bytes" } ?: "Root 文件"} · \${KeystoreFormat.fromFileName(item.name)?.displayName ?: "未知格式"}"
                     )
                 }
             }
             item {
                 Text(
-                    "安全提示：不要将真实密钥库、私钥或密码提交到代码仓库。应用私有存储也不是独立备份。",
+                    "安全提示：Root 存储目录权限为 0700，密钥文件为 0600。不要将真实密钥库、私钥或密码提交到公开代码仓库。",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.error
                 )
@@ -139,32 +140,33 @@ private fun KeyForgeHome(keystoreDirectory: File) {
 
     if (showCreateDialog) {
         CreateKeystoreDialog(
-            busy = busy,
             onDismiss = { if (!busy) showCreateDialog = false },
             onGenerate = { alias, password, format, keySize, commonName ->
+                val selected = backend ?: return@CreateKeystoreDialog
                 busy = true
                 showCreateDialog = false
                 scope.launch {
-                    val result = withContext(Dispatchers.IO) {
-                        val request = GenerateKeystoreRequest(
-                            alias = alias,
-                            keystorePassword = password.toCharArray(),
-                            format = format,
-                            keySize = keySize,
-                            commonName = commonName
-                        )
-                        manager.generate(
-                            File(keystoreDirectory, "$alias.${format.fileExtension}"),
-                            request
-                        )
+                    val result: Result<KeystoreInspection> = withContext(Dispatchers.IO) {
+                        runCatching {
+                            val request = GenerateKeystoreRequest(
+                                alias = alias,
+                                keystorePassword = password.toCharArray(),
+                                format = format,
+                                keySize = keySize,
+                                commonName = commonName
+                            )
+                            val (data, inspection) = manager.generateBytes(temporaryDirectory, request).getOrThrow()
+                            val safeBaseName = alias.replace(Regex("[^A-Za-z0-9._-]"), "_")
+                                .trim('.', '_').ifBlank { "keystore" }
+                            selected.saveKeystore("$safeBaseName.\${format.fileExtension}", data)
+                            inspection
+                        }
                     }
                     busy = false
                     result.onSuccess { inspection ->
-                        status = "已创建并验证 ${inspection.format.displayName}，包含 ${inspection.entries.size} 个条目。"
-                    }.onFailure { error ->
-                        status = "创建失败：${error.message ?: "未知错误"}"
-                    }
-                    refreshFiles()
+                        status = "已创建并验证 \${inspection.format.displayName}，包含 \${inspection.entries.size} 个条目。存储：\${selected.displayName}"
+                    }.onFailure { status = "创建失败：\${it.message ?: "未知错误"}" }
+                    runCatching { refreshFiles() }
                 }
             }
         )
@@ -173,7 +175,6 @@ private fun KeyForgeHome(keystoreDirectory: File) {
 
 @Composable
 private fun CreateKeystoreDialog(
-    busy: Boolean,
     onDismiss: () -> Unit,
     onGenerate: (String, String, KeystoreFormat, Int, String) -> Unit
 ) {
@@ -190,34 +191,20 @@ private fun CreateKeystoreDialog(
         title = { Text("生成密钥库") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedTextField(
-                    value = alias,
-                    onValueChange = { alias = it },
-                    label = { Text("密钥别名") },
-                    singleLine = true
-                )
-                OutlinedTextField(
-                    value = commonName,
-                    onValueChange = { commonName = it },
-                    label = { Text("证书使用者名称") },
-                    singleLine = true
-                )
-                OutlinedTextField(
-                    value = password,
-                    onValueChange = { password = it },
+                OutlinedTextField(value = alias, onValueChange = { alias = it },
+                    label = { Text("密钥别名") }, singleLine = true)
+                OutlinedTextField(value = commonName, onValueChange = { commonName = it },
+                    label = { Text("证书使用者名称") }, singleLine = true)
+                OutlinedTextField(value = password, onValueChange = { password = it },
                     label = { Text("密钥库密码（至少 6 位）") },
-                    visualTransformation = PasswordVisualTransformation(),
-                    singleLine = true
-                )
+                    visualTransformation = PasswordVisualTransformation(), singleLine = true)
                 Column {
-                    Text("格式：${format.displayName}")
+                    Text("格式：\${format.displayName}")
                     TextButton(onClick = { formatMenu = true }) { Text("选择格式") }
                     DropdownMenu(expanded = formatMenu, onDismissRequest = { formatMenu = false }) {
                         KeystoreFormat.entries.forEach { option ->
-                            DropdownMenuItem(
-                                text = { Text(option.displayName) },
-                                onClick = { format = option; formatMenu = false }
-                            )
+                            DropdownMenuItem(text = { Text(option.displayName) },
+                                onClick = { format = option; formatMenu = false })
                         }
                     }
                 }
@@ -226,37 +213,30 @@ private fun CreateKeystoreDialog(
                     TextButton(onClick = { keySizeMenu = true }) { Text("选择位数") }
                     DropdownMenu(expanded = keySizeMenu, onDismissRequest = { keySizeMenu = false }) {
                         listOf(2048, 3072, 4096).forEach { option ->
-                            DropdownMenuItem(
-                                text = { Text(option.toString()) },
-                                onClick = { keySize = option; keySizeMenu = false }
-                            )
+                            DropdownMenuItem(text = { Text(option.toString()) },
+                                onClick = { keySize = option; keySizeMenu = false })
                         }
                     }
                 }
-                Text(
-                    "目前使用自签名证书。JKS 是否可用取决于设备运行时是否提供 JKS Provider。",
+                Text("目前使用自签名证书。JKS 是否可用取决于当前引擎提供的 JKS Provider。",
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         },
         confirmButton = {
-            Button(
-                enabled = !busy && alias.isNotBlank() && password.length >= 6 && commonName.isNotBlank(),
-                onClick = { onGenerate(alias.trim(), password, format, keySize, commonName.trim()) }
-            ) { Text("生成") }
+            Button(enabled = alias.isNotBlank() && password.length >= 6 && commonName.isNotBlank(),
+                onClick = { onGenerate(alias.trim(), password, format, keySize, commonName.trim()) }) {
+                Text("生成")
+            }
         },
-        dismissButton = { TextButton(onClick = onDismiss, enabled = !busy) { Text("取消") } }
+        dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } }
     )
 }
 
 @Composable
 private fun FeatureCard(title: String, description: String) {
     Card(modifier = Modifier.fillMaxWidth()) {
-        Column(
-            modifier = Modifier.padding(18.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
+        Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(title, style = MaterialTheme.typography.titleMedium)
             Text(description, style = MaterialTheme.typography.bodyMedium)
         }
