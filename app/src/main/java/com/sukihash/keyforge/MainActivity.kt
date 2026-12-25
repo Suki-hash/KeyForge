@@ -55,7 +55,7 @@ import com.sukihash.keyforge.storage.RootShell
 import com.sukihash.keyforge.storage.StorageBackend
 import com.sukihash.keyforge.storage.StorageBackendSelector
 import com.sukihash.keyforge.storage.StorageItem
-import com.sukihash.keyforge.termux.TermuxCommandClient
+import com.sukihash.keyforge.termux.RootTermuxKeytool
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -120,7 +120,7 @@ private fun KeyForgeHome(
 ) {
     val scope = rememberCoroutineScope()
     val manager = remember { KeystoreManager() }
-    val termuxClient = remember(context) { TermuxCommandClient(context.applicationContext) }
+    val rootTermux = remember { RootTermuxKeytool() }
     val keystores = remember { mutableStateListOf<StorageItem>() }
     var backend by remember { mutableStateOf<StorageBackend?>(null) }
     var showCreateDialog by remember { mutableStateOf(false) }
@@ -216,7 +216,7 @@ private fun KeyForgeHome(
                             val data: ByteArray
                             val detail: String
                             if (format == KeystoreFormat.JKS && !manager.supportsFormat(KeystoreFormat.JKS)) {
-                                data = TermuxCommandClient(context.applicationContext).generateJks(request)
+                                data = rootTermux.generate(request)
                                 detail = "已由 Termux keytool 生成并验证 JKS"
                             } else {
                                 val generated = manager.generateBytes(temporaryDirectory, request).getOrThrow()
@@ -244,10 +244,10 @@ private fun KeyForgeHome(
 private fun PermissionSettingsPage(activity: ComponentActivity, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val termux = remember { TermuxCommandClient(context.applicationContext) }
+    val termux = remember { RootTermuxKeytool() }
     var notificationGranted by remember { mutableStateOf(isNotificationGranted(context)) }
     var rootStatus by remember { mutableStateOf("正在检测…") }
-    var termuxProbeStatus by remember { mutableStateOf("尚未检测 keytool") }
+    var termuxProbeStatus by remember { mutableStateOf("尚未检测 keytool") }\n    var rootAvailable by remember { mutableStateOf(false) }
     var checkingRoot by remember { mutableStateOf(false) }
     var checkingTermux by remember { mutableStateOf(false) }
 
@@ -331,21 +331,21 @@ private fun PermissionSettingsPage(activity: ComponentActivity, modifier: Modifi
                 PermissionCard(
                     "Termux",
                     when {
-                        !termux.isInstalled() -> "未安装 Termux"
-                        !termux.hasRunCommandPermission() -> "已安装，但尚未授予 RUN_COMMAND 权限"
-                        else -> "已安装，RUN_COMMAND 权限已授予。还需确认 Termux 已启用 allow-external-apps。"
+                        !termux.isAvailable() -> "未检测到 Termux keytool，或 Root 无法访问其安装目录。"
+                        rootAvailable -> "已检测到 Termux 安装目录。由 Root 直接调用 keytool，不需要 RUN_COMMAND 权限。"
+                        else -> "检测到 Termux，但当前没有 Root。Termux 直连执行暂不可用，后续可接入 Shizuku。"
                     },
-                    if (checkingTermux) "检测中…" else "检测 keytool",
-                    termux.isInstalled() && termux.hasRunCommandPermission()
+                    if (checkingTermux) "检测中…" else "Root 检测 keytool",
+                    termux.isAvailable() && rootAvailable
                 ) {
-                    if (!termux.isInstalled() || !termux.hasRunCommandPermission()) {
-                        openAppDetails(context)
+                    if (!rootAvailable) {
+                        termuxProbeStatus = "需要 Root 才能通过此执行后端调用 Termux。"
                     } else {
                         checkingTermux = true
-                        termuxProbeStatus = "正在检测…"
+                        termuxProbeStatus = "正在通过 Root 检测…"
                         scope.launch {
                             termuxProbeStatus = withContext(Dispatchers.IO) {
-                                runCatching { termux.probeKeytool() }
+                                runCatching { termux.probe() }
                                     .fold({ "keytool 可用：" + it }, { "检测失败：" + (it.message ?: "未知错误") })
                             }
                             checkingTermux = false
