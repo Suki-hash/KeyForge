@@ -5,12 +5,14 @@ import java.util.concurrent.CompletableFuture
 import java.util.concurrent.TimeUnit
 
 class RootShell(
-    private val timeoutSeconds: Long = 60
+    private val timeoutSeconds: Long = 60,
+    private val mountMaster: Boolean = false
 ) {
     data class Result(val exitCode: Int, val stdout: ByteArray, val stderr: String)
 
     fun run(script: String, stdin: ByteArray? = null): Result {
-        val process = ProcessBuilder("su", "-c", script).start()
+        val suArgs = if (mountMaster) listOf("su", "-M", "-c", script) else listOf("su", "-c", script)
+        val process = ProcessBuilder(suArgs).start()
 
         // Drain both output streams concurrently. Reading them sequentially can deadlock
         // when one pipe fills while the process is blocked writing to the other.

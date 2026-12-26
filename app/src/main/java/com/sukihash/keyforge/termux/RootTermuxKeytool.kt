@@ -10,7 +10,7 @@ import java.io.IOException
  * Temporary keystore data is staged in /data/local/tmp, not Termux's optional tmp directory.
  */
 class RootTermuxKeytool(
-    private val shell: RootShell = RootShell(timeoutSeconds = 90),
+    private val shell: RootShell = RootShell(timeoutSeconds = 90, mountMaster = true),
     private val prefix: String = "/data/user/0/com.termux/files/usr",
     private val home: String = "/data/user/0/com.termux/files/home",
     private val stagingDirectory: String = "/data/local/tmp/keyforge"
