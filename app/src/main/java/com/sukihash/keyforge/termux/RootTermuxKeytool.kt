@@ -68,8 +68,8 @@ class RootTermuxKeytool(
         val script = environment() + """
             set -eu
             umask 077
-            IFS= read -r storepass || { echo "无法从 Root Shell 标准输入读取密钥库密码" >&2; exit 31; }
-            IFS= read -r keypass || { echo "无法从 Root Shell 标准输入读取私钥密码" >&2; exit 32; }
+            IFS= read -r storepass || { echo "无法读取密钥库密码" >&2; exit 31; }
+            IFS= read -r keypass || { echo "无法读取私钥密码" >&2; exit 32; }
             export KEYFORGE_STOREPASS="${'$'}storepass"
             export KEYFORGE_KEYPASS="${'$'}keypass"
             if [ -x "${'$'}PREFIX/bin/keytool" ]; then
@@ -185,7 +185,7 @@ class RootTermuxKeytool(
 
     private fun quote(value: String): String = "'" + value.replace("'", "'\\''") + "'"
 }
-}tmp.out" "${'
+}tmp.gen.out" "${'
         """.trimIndent()
         val command = "sh -c ${quote(script)} keyforge ${quote(request.alias)} " +
             "${request.keySize} ${request.validityDays} ${quote(dn)}"
@@ -237,7 +237,7 @@ class RootTermuxKeytool(
 
     private fun quote(value: String): String = "'" + value.replace("'", "'\\''") + "'"
 }
-}tmp.err" "${'
+}tmp.gen.err" "${'
         """.trimIndent()
         val command = "sh -c ${quote(script)} keyforge ${quote(request.alias)} " +
             "${request.keySize} ${request.validityDays} ${quote(dn)}"
@@ -289,7 +289,7 @@ class RootTermuxKeytool(
 
     private fun quote(value: String): String = "'" + value.replace("'", "'\\''") + "'"
 }
-}tmp.list.out" "${'
+}tmp.check.out" "${'
         """.trimIndent()
         val command = "sh -c ${quote(script)} keyforge ${quote(request.alias)} " +
             "${request.keySize} ${request.validityDays} ${quote(dn)}"
@@ -341,7 +341,7 @@ class RootTermuxKeytool(
 
     private fun quote(value: String): String = "'" + value.replace("'", "'\\''") + "'"
 }
-}tmp.list.err"' EXIT
+}tmp.check.err"' EXIT
             if ! "${'
         """.trimIndent()
         val command = "sh -c ${quote(script)} keyforge ${quote(request.alias)} " +
@@ -706,7 +706,7 @@ class RootTermuxKeytool(
 
     private fun quote(value: String): String = "'" + value.replace("'", "'\\''") + "'"
 }
-}tmp.out" 2>"${'
+}tmp.gen.out" 2>"${'
         """.trimIndent()
         val command = "sh -c ${quote(script)} keyforge ${quote(request.alias)} " +
             "${request.keySize} ${request.validityDays} ${quote(dn)}"
@@ -758,7 +758,7 @@ class RootTermuxKeytool(
 
     private fun quote(value: String): String = "'" + value.replace("'", "'\\''") + "'"
 }
-}tmp.err"; then
+}tmp.gen.err"; then
                 echo "KEYTOOL_GENERATE_FAILED" >&2
                 cat "${'
         """.trimIndent()
@@ -812,7 +812,7 @@ class RootTermuxKeytool(
 
     private fun quote(value: String): String = "'" + value.replace("'", "'\\''") + "'"
 }
-}tmp.out" >&2
+}tmp.gen.out" >&2
                 cat "${'
         """.trimIndent()
         val command = "sh -c ${quote(script)} keyforge ${quote(request.alias)} " +
@@ -865,7 +865,7 @@ class RootTermuxKeytool(
 
     private fun quote(value: String): String = "'" + value.replace("'", "'\\''") + "'"
 }
-}tmp.err" >&2
+}tmp.gen.err" >&2
                 exit 41
             fi
             if ! "${'
@@ -1076,7 +1076,7 @@ class RootTermuxKeytool(
 
     private fun quote(value: String): String = "'" + value.replace("'", "'\\''") + "'"
 }
-}tmp.list.out" 2>"${'
+}tmp.check.out" 2>"${'
         """.trimIndent()
         val command = "sh -c ${quote(script)} keyforge ${quote(request.alias)} " +
             "${request.keySize} ${request.validityDays} ${quote(dn)}"
@@ -1128,7 +1128,7 @@ class RootTermuxKeytool(
 
     private fun quote(value: String): String = "'" + value.replace("'", "'\\''") + "'"
 }
-}tmp.list.err"; then
+}tmp.check.err"; then
                 echo "KEYTOOL_VERIFY_FAILED" >&2
                 cat "${'
         """.trimIndent()
@@ -1182,7 +1182,7 @@ class RootTermuxKeytool(
 
     private fun quote(value: String): String = "'" + value.replace("'", "'\\''") + "'"
 }
-}tmp.list.out" >&2
+}tmp.check.out" >&2
                 cat "${'
         """.trimIndent()
         val command = "sh -c ${quote(script)} keyforge ${quote(request.alias)} " +
@@ -1235,7 +1235,7 @@ class RootTermuxKeytool(
 
     private fun quote(value: String): String = "'" + value.replace("'", "'\\''") + "'"
 }
-}tmp.list.err" >&2
+}tmp.check.err" >&2
                 exit 42
             fi
             base64 "${'
