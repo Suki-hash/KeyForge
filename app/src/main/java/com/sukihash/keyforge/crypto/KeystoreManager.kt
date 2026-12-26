@@ -8,7 +8,6 @@ import java.security.KeyPairGenerator
 import java.security.PrivateKey
 import java.security.KeyStore
 import java.security.MessageDigest
-import java.security.Security
 import java.security.cert.X509Certificate
 import java.util.Date
 import java.util.Locale
@@ -21,10 +20,9 @@ import org.bouncycastle.operator.jcajce.JcaContentSignerBuilder
 
 class KeystoreManager {
     companion object {
-        private const val BC_PROVIDER = "BC"
-        init {
-            if (Security.getProvider(BC_PROVIDER) == null) Security.addProvider(BouncyCastleProvider())
-        }
+        // Use the bundled Bouncy Castle instance directly. Android may already register
+        // an older platform provider named "BC" that lacks algorithms required by bcpkix.
+        private val BC_PROVIDER = BouncyCastleProvider()
     }
 
     fun generateBytes(
@@ -137,7 +135,7 @@ class KeystoreManager {
 
     private fun providerFor(format: KeystoreFormat): java.security.Provider? =
         when (format) {
-            KeystoreFormat.PKCS12 -> Security.getProvider(BC_PROVIDER) ?: error("Bouncy Castle provider 不可用")
+            KeystoreFormat.PKCS12 -> BC_PROVIDER
             KeystoreFormat.JKS -> Security.getProviders().firstOrNull { provider ->
                 runCatching { KeyStore.getInstance("JKS", provider) }.isSuccess
             } ?: error("当前 Android 运行时不提供 JKS 支持")
