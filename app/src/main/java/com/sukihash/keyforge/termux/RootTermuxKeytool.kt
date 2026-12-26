@@ -82,8 +82,8 @@ class RootTermuxKeytool(
             fi
             tmp="$(mktemp "${'$'}KEYFORGE_TMPDIR/keyforge.XXXXXX")"
             trap 'rm -f "${'$'}tmp"' EXIT
-            "${'$'}KEYTOOL" -genkeypair -alias "${'$'}1" -keyalg RSA -keysize "${'$'}2" -validity "${'$'}3" -dname "${'$'}4" -storetype JKS -keystore "${'$'}tmp" -storepass:env KEYFORGE_STOREPASS -keypass:env KEYFORGE_KEYPASS >/dev/null 2>&1
-            "${'$'}KEYTOOL" -list -keystore "${'$'}tmp" -storetype JKS -storepass:env KEYFORGE_STOREPASS -alias "${'$'}1" >/dev/null 2>&1
+            "${'$'}KEYTOOL" -genkeypair -alias "${'$'}1" -keyalg RSA -keysize "${'$'}2" -validity "${'$'}3" -dname "${'$'}4" -storetype JKS -keystore "${'$'}tmp" -storepass:env KEYFORGE_STOREPASS -keypass:env KEYFORGE_KEYPASS >/dev/null
+            "${'$'}KEYTOOL" -list -keystore "${'$'}tmp" -storetype JKS -storepass:env KEYFORGE_STOREPASS -alias "${'$'}1" >/dev/null
             base64 "${'$'}tmp" | tr -d '\n'
         """.trimIndent()
         val command = "sh -c ${quote(script)} keyforge ${quote(request.alias)} " +
