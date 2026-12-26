@@ -11,8 +11,8 @@ import java.io.IOException
  */
 class RootTermuxKeytool(
     private val shell: RootShell = RootShell(timeoutSeconds = 90),
-    private val prefix: String = "/data/data/com.termux/files/usr",
-    private val home: String = "/data/data/com.termux/files/home",
+    private val prefix: String = "/data/user/0/com.termux/files/usr",
+    private val home: String = "/data/user/0/com.termux/files/home",
     private val stagingDirectory: String = "/data/local/tmp/keyforge"
 ) {
     fun isAvailable(): Boolean = runCatching {
@@ -33,7 +33,7 @@ class RootTermuxKeytool(
                 KEYTOOL="/data/user/0/com.termux/files/usr/bin/keytool"
             else
                 echo "未找到可执行的 keytool。检查："
-                ls -ld /data/data/com.termux /data/data/com.termux/files "${'$'}PREFIX" "${'$'}PREFIX/bin" 2>&1 || true
+                ls -ld /data/user/0/com.termux /data/user/0/com.termux/files "${'$'}PREFIX" "${'$'}PREFIX/bin" 2>&1 || true
                 ls -l "${'$'}PREFIX/bin/keytool" 2>&1 || true
                 exit 127
             fi
